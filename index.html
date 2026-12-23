@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>活動出席管理</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;background:#f0f4f8;margin:0;color:#203040}
+header{background:#146c94;color:white;padding:22px;text-align:center}
+h1{font-size:23px;margin:0}
+nav{display:flex;background:#dcebf4}
+nav button{flex:1;padding:14px 3px;background:none;border:0;font-weight:bold;color:#175678}
+main{padding:15px;max-width:650px;margin:auto}
+.card{background:white;border-radius:12px;padding:15px;margin:12px 0;box-shadow:0 2px 7px #0001}
+button{background:#16749a;color:white;border:0;border-radius:8px;padding:10px;margin:3px;cursor:pointer}
+button.alt{background:#657786}
+button.danger{background:#b84444}
+input,select{width:100%;padding:11px;margin:7px 0;border:1px solid #aaa;border-radius:7px;font-size:16px}
+label{display:block;margin-top:10px}
+.row{border-bottom:1px solid #ddd;padding:10px 0}
+.row:last-child{border:0}
+.check{width:22px;height:22px;vertical-align:middle;margin-right:10px}
+small{color:#607080}
+</style>
+</head>
+<body>
+<header>
+<h1>📋 活動出席管理</h1>
+<p>活動記錄及年度出席統計</p>
+</header>
+
+<nav>
+<button onclick="page='events';draw()">活動</button>
+<button onclick="page='people';draw()">參加者</button>
+<button onclick="page='stats';draw()">統計</button>
+<button onclick="page='backup';draw()">備份</button>
+</nav>
+
+<main id="app"></main>
+
+<script>
+const KEY="attendance_app_v1";
+let db={people:[],events:[]};
+try{
+ const saved=JSON.parse(localStorage.getItem(KEY));
+ if(saved&&Array.isArray(saved.people)&&Array.isArray(saved.events))
+ db=saved;
+}catch(e){}
+
+let page="events",eventId=null,sessionId=null;
+let year=new Date().getFullYear();
+
+function save(){
+ try{
+ localStorage.setItem(KEY,JSON.stringify(db));
+ }catch(e){alert("儲存失敗，請匯出備份");}
+ draw();
+}
+function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2)}
+function esc(v){
+ return String(v??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",
+ '"':"&quot;","'":"&#39;"
+ })[c]);
+}
+function ask(msg,old=""){
+ let v=prompt(msg,old);
+ return v===null?null:v.trim();
+}
+function sessions(){
+ return db.events.flatMap(e=>e.days.map(d=>({...d,event:e})));
+}
+function addPerson(){
+ let name=ask("參加者姓名");
+ if(!name)return;
+ let phone=ask("電話號碼");
+ if(phone===null)return;
+ let note=ask("備註");
+ if(note===null)return;
+ db.people.push({id:id(),name,phone,note});
+ save();
+}
+function editPerson(pid){
+ let p=db.people.find(x=>x.id===pid);
+ if(!p)return;
+ let name=ask("修改姓名",p.name);
+ if(!name)return;
+ let phone=ask("修改電話",p.phone);
+ if(phone===null)return;
+ let note=ask("修改備註",p.note);
+ if(note===null)return;
+ Object.assign(p,{name,phone,note});
+ save();
+}
+function deletePerson(pid){
+ if(!confirm("刪除此人及全部出席記錄？"))return;
+ db.people=db.people.filter(p=>p.id!==pid);
+ db.events.forEach(e=>e.days.forEach(d=>{
+ d.att=d.att.filter(x=>x!==pid);
+ }));
+ save();
+}
+function addEvent(){
+ let name=ask("活動名稱");
+ if(!name)return;
+ db.events.push({id:id(),name,days:[]});
+ save();
+}
+function editEvent(eid){
+ let e=db.events.find(x=>x.id===eid);
+ let name=ask("修改活動名稱",e.name);
+ if(!name)return;
+ e.name=name;save();
+}
+function deleteEvent(eid){
+ if(!confirm("刪除活動及所有日期記錄？"))return;
+ db.events=db.events.filter(e=>e.id!==eid);
+ eventId=null;sessionId=null;save();
+}
+function addDay(){
+ let date=ask("日期，例如 2027-01-15");
+ if(!date||!isDate(date)){alert("日期格式錯誤");return}
+ let type=ask("活動形式，例如講座、工作坊");
+ if(!type)return;
+ db.events.find(e=>e.id===eventId).days.push({
+ id:id(),date,type,att:[]
+ });
+ save();
+}
+function isDate(s){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+ let d=new Date(s+"T00:00:00");
+ return !isNaN(d)&&d.getFullYear()==Number(s.slice(0,4))
+ &&d.getMonth()+1==Number(s.slice(5,7))
+ &&d.getDate()==Number(s.slice(8,10));
+}
+function editDay(did){
+ let d=db.events.find(e=>e.id===eventId).days.find(x=>x.id===did);
+ let date=ask("修改日期",d.date);
+ if(!date)return;
+ if(!isDate(date)){alert("日期格式錯誤");return}
+ let type=ask("修改活動形式",d.type);
+ if(!type)return;
+ Object.assign(d,{date,type});save();
+}
+function deleteDay(did){
+ if(!confirm("刪除此日期及出席記錄？"))return;
