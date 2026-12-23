@@ -381,7 +381,7 @@ function draw(){
 
     h+='<div class="row"><label>';
     h+='<input type="checkbox" '+checked+
-    ' onchange="togglePerson(\\''+p.id+'\\',this.checked)">';
+    ' onchange="togglePerson(&quot;'+p.id+'&quot;,this.checked)">';
     h+=" "+esc(p.name);
     h+="</label></div>";
    });
