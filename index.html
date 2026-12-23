@@ -6,143 +6,486 @@
 <title>活動出席管理</title>
 <style>
 *{box-sizing:border-box}
-body{font-family:Arial,sans-serif;background:#f0f4f8;margin:0;color:#203040}
-header{background:#146c94;color:white;padding:22px;text-align:center}
-h1{font-size:23px;margin:0}
-nav{display:flex;background:#dcebf4}
-nav button{flex:1;padding:14px 3px;background:none;border:0;font-weight:bold;color:#175678}
-main{padding:15px;max-width:650px;margin:auto}
-.card{background:white;border-radius:12px;padding:15px;margin:12px 0;box-shadow:0 2px 7px #0001}
-button{background:#16749a;color:white;border:0;border-radius:8px;padding:10px;margin:3px;cursor:pointer}
-button.alt{background:#657786}
-button.danger{background:#b84444}
-input,select{width:100%;padding:11px;margin:7px 0;border:1px solid #aaa;border-radius:7px;font-size:16px}
-label{display:block;margin-top:10px}
+body{margin:0;font-family:Arial,sans-serif;background:#eef3f8;color:#243746}
+header{background:#176b91;color:white;text-align:center;padding:22px}
+h1{font-size:24px;margin:0}
+nav{display:flex;background:#dce9f2}
+nav button{flex:1;background:none;color:#175477;border:0;padding:15px 2px;font-weight:bold}
+main{max-width:650px;margin:auto;padding:15px}
+.card{background:white;border-radius:12px;padding:16px;margin:12px 0;box-shadow:0 2px 8px #0001}
+button{background:#176b91;color:white;border:0;border-radius:8px;padding:11px;margin:3px;cursor:pointer}
+button.alt{background:#647889}
+button.danger{background:#b84646}
+input,select{width:100%;padding:11px;margin:8px 0;border:1px solid #aaa;border-radius:7px;font-size:16px}
+input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
 .row{border-bottom:1px solid #ddd;padding:10px 0}
 .row:last-child{border:0}
-.check{width:22px;height:22px;vertical-align:middle;margin-right:10px}
 small{color:#607080}
 </style>
 </head>
 <body>
+
 <header>
 <h1>📋 活動出席管理</h1>
 <p>活動記錄及年度出席統計</p>
 </header>
 
 <nav>
-<button onclick="page='events';draw()">活動</button>
-<button onclick="page='people';draw()">參加者</button>
-<button onclick="page='stats';draw()">統計</button>
-<button onclick="page='backup';draw()">備份</button>
+<button onclick="go('events')">活動</button>
+<button onclick="go('people')">參加者</button>
+<button onclick="go('stats')">統計</button>
+<button onclick="go('backup')">備份</button>
 </nav>
 
 <main id="app"></main>
 
 <script>
-const KEY="attendance_app_v1";
+"use strict";
+
+const KEY="attendance_app_v2";
+
 let db={people:[],events:[]};
+
 try{
- const saved=JSON.parse(localStorage.getItem(KEY));
- if(saved&&Array.isArray(saved.people)&&Array.isArray(saved.events))
- db=saved;
+ let saved=JSON.parse(localStorage.getItem(KEY));
+ if(saved&&Array.isArray(saved.people)&&Array.isArray(saved.events)){
+  db=saved;
+ }
 }catch(e){}
 
-let page="events",eventId=null,sessionId=null;
+let page="events";
+let eventId=null;
+let dayId=null;
 let year=new Date().getFullYear();
+
+const app=document.getElementById("app");
+
+function uid(){
+ return Date.now().toString(36)+Math.random().toString(36).slice(2);
+}
+
+function esc(v){
+ return String(v??"").replace(/[&<>"']/g,c=>({
+  "&":"&amp;",
+  "<":"&lt;",
+  ">":"&gt;",
+  '"':"&quot;",
+  "'":"&#39;"
+ })[c]);
+}
 
 function save(){
  try{
- localStorage.setItem(KEY,JSON.stringify(db));
- }catch(e){alert("儲存失敗，請匯出備份");}
+  localStorage.setItem(KEY,JSON.stringify(db));
+ }catch(e){
+  alert("儲存失敗，請下載備份");
+ }
  draw();
 }
-function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2)}
-function esc(v){
- return String(v??"").replace(/[&<>"']/g,c=>({
- "&":"&amp;","<":"&lt;",">":"&gt;",
- '"':"&quot;","'":"&#39;"
- })[c]);
-}
-function ask(msg,old=""){
- let v=prompt(msg,old);
+
+function ask(message,old=""){
+ let v=prompt(message,old);
  return v===null?null:v.trim();
 }
-function sessions(){
- return db.events.flatMap(e=>e.days.map(d=>({...d,event:e})));
+
+function go(p){
+ page=p;
+ eventId=null;
+ dayId=null;
+ draw();
 }
+
+function allDays(){
+ return db.events.flatMap(e=>
+  e.days.map(d=>({...d,event:e}))
+ );
+}
+
 function addPerson(){
  let name=ask("參加者姓名");
  if(!name)return;
+
  let phone=ask("電話號碼");
  if(phone===null)return;
+
  let note=ask("備註");
  if(note===null)return;
- db.people.push({id:id(),name,phone,note});
- save();
-}
-function editPerson(pid){
- let p=db.people.find(x=>x.id===pid);
- if(!p)return;
- let name=ask("修改姓名",p.name);
- if(!name)return;
- let phone=ask("修改電話",p.phone);
- if(phone===null)return;
- let note=ask("修改備註",p.note);
- if(note===null)return;
- Object.assign(p,{name,phone,note});
- save();
-}
-function deletePerson(pid){
- if(!confirm("刪除此人及全部出席記錄？"))return;
- db.people=db.people.filter(p=>p.id!==pid);
- db.events.forEach(e=>e.days.forEach(d=>{
- d.att=d.att.filter(x=>x!==pid);
- }));
- save();
-}
-function addEvent(){
- let name=ask("活動名稱");
- if(!name)return;
- db.events.push({id:id(),name,days:[]});
- save();
-}
-function editEvent(eid){
- let e=db.events.find(x=>x.id===eid);
- let name=ask("修改活動名稱",e.name);
- if(!name)return;
- e.name=name;save();
-}
-function deleteEvent(eid){
- if(!confirm("刪除活動及所有日期記錄？"))return;
- db.events=db.events.filter(e=>e.id!==eid);
- eventId=null;sessionId=null;save();
-}
-function addDay(){
- let date=ask("日期，例如 2027-01-15");
- if(!date||!isDate(date)){alert("日期格式錯誤");return}
- let type=ask("活動形式，例如講座、工作坊");
- if(!type)return;
- db.events.find(e=>e.id===eventId).days.push({
- id:id(),date,type,att:[]
+
+ db.people.push({
+  id:uid(),name,phone,note
  });
  save();
 }
-function isDate(s){
- if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
- let d=new Date(s+"T00:00:00");
- return !isNaN(d)&&d.getFullYear()==Number(s.slice(0,4))
- &&d.getMonth()+1==Number(s.slice(5,7))
- &&d.getDate()==Number(s.slice(8,10));
+
+function editPerson(id){
+ let p=db.people.find(x=>x.id===id);
+ if(!p)return;
+
+ let name=ask("修改姓名",p.name);
+ if(!name)return;
+
+ let phone=ask("修改電話",p.phone);
+ if(phone===null)return;
+
+ let note=ask("修改備註",p.note);
+ if(note===null)return;
+
+ Object.assign(p,{name,phone,note});
+ save();
 }
-function editDay(did){
- let d=db.events.find(e=>e.id===eventId).days.find(x=>x.id===did);
+
+function deletePerson(id){
+ if(!confirm("確定刪除此參加者及其出席記錄？"))return;
+
+ db.people=db.people.filter(p=>p.id!==id);
+
+ db.events.forEach(e=>e.days.forEach(d=>{
+  d.att=d.att.filter(x=>x!==id);
+ }));
+
+ save();
+}
+
+function addEvent(){
+ let name=ask("活動名稱");
+ if(!name)return;
+
+ db.events.push({
+  id:uid(),
+  name:name,
+  days:[]
+ });
+
+ save();
+}
+
+function editEvent(id){
+ let e=db.events.find(x=>x.id===id);
+ if(!e)return;
+
+ let name=ask("修改活動名稱",e.name);
+ if(!name)return;
+
+ e.name=name;
+ save();
+}
+
+function deleteEvent(id){
+ if(!confirm("確定刪除此活動及全部場次？"))return;
+
+ db.events=db.events.filter(e=>e.id!==id);
+ eventId=null;
+ dayId=null;
+ save();
+}
+
+function validDate(s){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+
+ let d=new Date(s+"T00:00:00");
+
+ return !isNaN(d.getTime()) &&
+ d.getFullYear()===Number(s.slice(0,4)) &&
+ d.getMonth()+1===Number(s.slice(5,7)) &&
+ d.getDate()===Number(s.slice(8,10));
+}
+
+function addDay(){
+ let date=ask("日期，例如 2027-01-15");
+ if(!date)return;
+
+ if(!validDate(date)){
+  alert("日期格式錯誤");
+  return;
+ }
+
+ let type=ask("活動形式，例如講座、工作坊、戶外活動");
+ if(!type)return;
+
+ let e=db.events.find(x=>x.id===eventId);
+ if(!e)return;
+
+ e.days.push({
+  id:uid(),
+  date:date,
+  type:type,
+  att:[]
+ });
+
+ save();
+}
+
+function editDay(id){
+ let e=db.events.find(x=>x.id===eventId);
+ let d=e?.days.find(x=>x.id===id);
+ if(!d)return;
+
  let date=ask("修改日期",d.date);
  if(!date)return;
- if(!isDate(date)){alert("日期格式錯誤");return}
+
+ if(!validDate(date)){
+  alert("日期格式錯誤");
+  return;
+ }
+
  let type=ask("修改活動形式",d.type);
  if(!type)return;
- Object.assign(d,{date,type});save();
+
+ d.date=date;
+ d.type=type;
+ save();
 }
-function deleteDay(did){
- if(!confirm("刪除此日期及出席記錄？"))return;
+
+function deleteDay(id){
+ if(!confirm("確定刪除此場次？"))return;
+
+ let e=db.events.find(x=>x.id===eventId);
+ if(!e)return;
+
+ e.days=e.days.filter(d=>d.id!==id);
+ dayId=null;
+ save();
+}
+
+function openEvent(id){
+ eventId=id;
+ dayId=null;
+ draw();
+}
+
+function openDay(id){
+ dayId=id;
+ draw();
+}
+
+function back(){
+ if(dayId)dayId=null;
+ else eventId=null;
+ draw();
+}
+
+function togglePerson(id,checked){
+ let e=db.events.find(x=>x.id===eventId);
+ let d=e?.days.find(x=>x.id===dayId);
+ if(!d)return;
+
+ if(checked){
+  d.att=[...new Set([...d.att,id])];
+ }else{
+  d.att=d.att.filter(x=>x!==id);
+ }
+
+ save();
+}
+
+function button(text,action,style=""){
+ return '<button class="'+style+'" onclick="'+action+'">'+text+'</button>';
+}
+
+function draw(){
+ let h="";
+
+ if(page==="people"){
+  h="<h2>參加者名單</h2>";
+  h+=button("＋ 新增參加者","addPerson()");
+
+  db.people.forEach(p=>{
+   let n=allDays().filter(d=>d.att.includes(p.id)).length;
+
+   h+='<div class="card">';
+   h+="<h3>"+esc(p.name)+"</h3>";
+   h+="<p>"+esc(p.phone)+"</p>";
+   h+="<small>"+esc(p.note)+"</small>";
+   h+="<p>累計出席："+n+" 次</p>";
+   h+=button("編輯","editPerson('"+p.id+"')");
+   h+=button("刪除","deletePerson('"+p.id+"')","danger");
+   h+="</div>";
+  });
+
+ }else if(page==="stats"){
+  let all=allDays();
+  let years=[...new Set([
+   new Date().getFullYear(),
+   ...all.map(d=>Number(d.date.slice(0,4)))
+  ])].sort((a,b)=>b-a);
+
+  if(!years.includes(year))year=years[0];
+
+  let days=all.filter(d=>
+   Number(d.date.slice(0,4))===year
+  );
+
+  h="<h2>年度統計</h2>";
+  h+='<select onchange="year=Number(this.value);draw()">';
+
+  years.forEach(y=>{
+   h+='<option '+(y===year?"selected":"")+'>'+y+'</option>';
+  });
+
+  h+="</select>";
+
+  h+='<div class="card">';
+  h+="全年場次："+days.length+"<br>";
+  h+="出席人次："+days.reduce((n,d)=>n+d.att.length,0);
+  h+="</div>";
+
+  h+='<div class="card"><h3>個人年度出席率</h3>';
+  h+="<small>出席場次 ÷ 全年所有活動場次 × 100%</small>";
+
+  db.people.forEach(p=>{
+   let n=days.filter(d=>d.att.includes(p.id)).length;
+   let rate=days.length?
+    (n/days.length*100).toFixed(1)+"%":"未適用";
+
+   h+='<div class="row">'+esc(p.name)+
+   "："+n+"/"+days.length+" 場（"+rate+"）</div>";
+  });
+
+  h+="</div>";
+
+  h+='<div class="card"><h3>活動形式統計</h3>';
+
+  [...new Set(days.map(d=>d.type))].forEach(t=>{
+   let list=days.filter(d=>d.type===t);
+   let total=list.reduce((n,d)=>n+d.att.length,0);
+
+   h+='<div class="row">'+esc(t)+
+   "："+list.length+" 場，"+total+" 人次</div>";
+  });
+
+  h+="</div>";
+
+ }else if(page==="backup"){
+  h="<h2>資料備份</h2>";
+  h+='<div class="card">';
+  h+="<p>資料儲存喺目前瀏覽器，請定期備份。</p>";
+  h+=button("下載 JSON 備份","exportData()");
+  h+=button("匯出 CSV 出席表","exportCSV()");
+  h+='<p>匯入備份會取代現有資料。</p>';
+  h+='<input type="file" accept=".json" onchange="importData(this)">';
+  h+="</div>";
+
+ }else{
+  let e=db.events.find(x=>x.id===eventId);
+  let d=e?.days.find(x=>x.id===dayId);
+
+  if(d){
+   h+=button("← 返回","back()","alt");
+   h+='<div class="card">';
+   h+="<h2>"+esc(e.name)+"</h2>";
+   h+="<p>"+esc(d.date)+"｜"+esc(d.type)+"</p>";
+   h+="<h3>出席："+d.att.length+" 人</h3>";
+
+   db.people.forEach(p=>{
+    let checked=d.att.includes(p.id)?"checked":"";
+
+    h+='<div class="row"><label>';
+    h+='<input type="checkbox" '+checked+
+    ' onchange="togglePerson(\\''+p.id+'\\',this.checked)">';
+    h+=" "+esc(p.name);
+    h+="</label></div>";
+   });
+
+   h+=button("＋ 新增參加者","addPerson()");
+   h+="</div>";
+
+  }else if(e){
+   h+=button("← 返回","back()","alt");
+   h+="<h2>"+esc(e.name)+"</h2>";
+   h+=button("＋ 新增日期","addDay()");
+
+   e.days.slice().sort((a,b)=>a.date.localeCompare(b.date))
+   .forEach(d=>{
+    h+='<div class="card">';
+    h+="<h3>"+esc(d.date)+"</h3>";
+    h+="<p>"+esc(d.type)+"｜"+d.att.length+" 人</p>";
+    h+=button("點名","openDay('"+d.id+"')");
+    h+=button("編輯","editDay('"+d.id+"')");
+    h+=button("刪除","deleteDay('"+d.id+"')","danger");
+    h+="</div>";
+   });
+
+  }else{
+   h="<h2>我的活動</h2>";
+   h+=button("＋ 新增活動","addEvent()");
+
+   db.events.forEach(e=>{
+    h+='<div class="card">';
+    h+="<h3>"+esc(e.name)+"</h3>";
+    h+="<p>"+e.days.length+" 場活動</p>";
+    h+=button("查看日期","openEvent('"+e.id+"')");
+    h+=button("編輯","editEvent('"+e.id+"')");
+    h+=button("刪除","deleteEvent('"+e.id+"')","danger");
+    h+="</div>";
+   });
+  }
+ }
+
+ app.innerHTML=h;
+}
+
+function download(name,text,type){
+ let blob=new Blob([text],{type:type});
+ let url=URL.createObjectURL(blob);
+ let a=document.createElement("a");
+ a.href=url;
+ a.download=name;
+ a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function exportData(){
+ download(
+  "activity-backup.json",
+  JSON.stringify(db,null,2),
+  "application/json"
+ );
+}
+
+function exportCSV(){
+ let rows=[["活動","日期","形式","姓名","電話"]];
+
+ allDays().forEach(d=>{
+  d.att.forEach(id=>{
+   let p=db.people.find(x=>x.id===id);
+   if(p){
+    rows.push([
+     d.event.name,d.date,d.type,p.name,p.phone
+    ]);
+   }
+  });
+ });
+
+ let csv="\uFEFF"+rows.map(r=>
+  r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")
+ ).join("\r\n");
+
+ download("attendance.csv",csv,"text/csv;charset=utf-8");
+}
+
+async function importData(input){
+ let file=input.files[0];
+ if(!file)return;
+
+ try{
+  let data=JSON.parse(await file.text());
+
+  if(!Array.isArray(data.people)||
+     !Array.isArray(data.events)||
+     !data.events.every(e=>Array.isArray(e.days))){
+   throw Error("格式錯誤");
+  }
+
+  if(confirm("確定匯入並覆蓋現有資料？")){
+   db=data;
+   save();
+  }
+ }catch(e){
+  alert("無法匯入備份，請檢查檔案");
+ }
+}
+
+draw();
+</script>
+</body>
+</html>
